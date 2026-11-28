@@ -9,7 +9,7 @@ import AccountTab from './components/AccountTab.jsx';
 import LocationTab from './components/LocationTab.jsx';
 import HealthTab from './components/HealthTab.jsx';
 import PreferencesTab from './components/PreferencesTab.jsx';
-import PlaceholderTabs from './components/PlaceholderTabs.jsx';
+import NotificationSettings from './components/NotificationSettings.jsx';
 
 // APIs
 import profileApi from '../../services/profileApi.js';
@@ -212,6 +212,7 @@ export default function ProfilePage() {
     { id: 'location', label: 'Location', icon: 'geo-alt' },
     { id: 'health', label: 'Health', icon: 'heart-pulse' },
     { id: 'preferences', label: 'Preferences', icon: 'gear' },
+    { id: 'notifications', label: 'Notifications', icon: 'bell' },
   ];
 
   return (
@@ -229,7 +230,7 @@ export default function ProfilePage() {
 
       <div className="card shadow-sm">
         <div className="card-header">
-          <ul className="nav nav-tabs card-header-tabs" role="tablist">
+          <ul className="nav nav-tabs card-header-tabs aw-card-tabs-scroll" role="tablist">
             {tabs.map((tab) => (
               <li className="nav-item" key={tab.id}>
                 <button
@@ -268,8 +269,8 @@ export default function ProfilePage() {
           {activeTab === 'preferences' && (
             <PreferencesTab formData={formData} handleInputChange={handleInputChange} handleSaveProfile={handleSaveProfile} saving={saving} />
           )}
-          {['routine', 'notifications'].includes(activeTab) && (
-            <PlaceholderTabs tabId={activeTab} />
+          {activeTab === 'notifications' && (
+            <NotificationSettings />
           )}
         </div>
       </div>

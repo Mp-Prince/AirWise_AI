@@ -1,17 +1,38 @@
 {
+  "id": "/",
   "name": "AirWise AI",
   "short_name": "AirWise",
-  "description": "Smarter choices for cleaner air.",
-  "start_url": "/",
+  "description": "Check air quality and weather before you step out, plan safer routines, and track lower-emission choices.",
+  "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#F5F8F7",
   "theme_color": "#176B5B",
+  "categories": ["health", "weather", "lifestyle"],
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any"
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "AQI",
+      "url": "/dashboard"
+    },
+    {
+      "name": "Daily Planner",
+      "short_name": "Planner",
+      "url": "/planner"
+    },
+    {
+      "name": "AI Assistant",
+      "short_name": "Assistant",
+      "url": "/assistant"
     }
   ]
 }

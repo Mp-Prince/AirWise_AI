@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../app/providers/AuthProvider.jsx';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import ErrorAlert from '../../components/common/ErrorAlert.jsx';
 import assistantService from '../../services/assistantService.js';
@@ -9,11 +10,12 @@ import SuggestedPrompts from './components/SuggestedPrompts.jsx';
 import ChatComposer from './components/ChatComposer.jsx';
 
 /**
- * AI assistant chat page (Phase 5).
- * Composes conversation sidebar, grounded message history, citations, and composer.
+ * AI assistant chat page (Phase 5 + Phase 9 mobile polish).
+ * Composes collapsible conversation sidebar, grounded message history, citations, and composer.
  */
 export default function AssistantPage() {
   const { user } = useAuth();
+  const isOnline = useOnlineStatus();
   const [conversations, setConversations] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -22,6 +24,7 @@ export default function AssistantPage() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+  const [showMobileHistory, setShowMobileHistory] = useState(false);
   const [error, setError] = useState(null);
   const [usage, setUsage] = useState(null);
 
@@ -81,6 +84,10 @@ export default function AssistantPage() {
   const submitMessage = async (text) => {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
+    if (!isOnline) {
+      setError('You are offline. Reconnect to send questions to the AI Assistant.');
+      return;
+    }
 
     setError(null);
     setSending(true);
@@ -154,13 +161,34 @@ export default function AssistantPage() {
 
       {error && <ErrorAlert message={error} onDismiss={() => setError(null)} />}
 
+      <div className="d-lg-none mb-2">
+        <button
+          type="button"
+          className="btn btn-outline-secondary btn-sm w-100 d-flex justify-content-between align-items-center"
+          onClick={() => setShowMobileHistory((prev) => !prev)}
+          aria-expanded={showMobileHistory}
+        >
+          <span>
+            <i className="bi bi-clock-history me-1" aria-hidden="true" />
+            Conversations ({conversations.length})
+          </span>
+          <i className={`bi bi-chevron-${showMobileHistory ? 'up' : 'down'}`} aria-hidden="true" />
+        </button>
+      </div>
+
       <div className="row g-3 g-lg-4">
-        <div className="col-12 col-lg-4 col-xl-3">
+        <div className={`col-12 col-lg-4 col-xl-3 ${showMobileHistory ? '' : 'd-none d-lg-block'}`}>
           <ConversationSidebar
             conversations={conversations}
             activeConversationId={activeConversationId}
-            onSelectConversation={handleSelectConversation}
-            onNewChat={handleNewChat}
+            onSelectConversation={(id) => {
+              setShowMobileHistory(false);
+              handleSelectConversation(id);
+            }}
+            onNewChat={() => {
+              setShowMobileHistory(false);
+              handleNewChat();
+            }}
             onDeleteConversation={handleDeleteConversation}
             loading={loadingList}
           />
@@ -173,14 +201,14 @@ export default function AssistantPage() {
             sending={sending}
             onFeedback={handleFeedback}
           />
-          <SuggestedPrompts onSelectPrompt={submitMessage} disabled={sending} />
+          <SuggestedPrompts onSelectPrompt={submitMessage} disabled={sending || !isOnline} />
           <ChatComposer
             value={input}
             onChange={setInput}
             includeContext={includeContext}
             onToggleContext={setIncludeContext}
             onSubmit={handleSubmit}
-            disabled={sending}
+            disabled={sending || !isOnline}
           />
         </div>
       </div>

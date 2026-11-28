@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/AuthProvider.jsx';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js';
 import PageHeader from '../../components/common/PageHeader.jsx';
 import ErrorAlert from '../../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../../components/common/LoadingSpinner.jsx';
@@ -17,6 +18,7 @@ import RecommendationDetailsModal from './components/RecommendationDetailsModal.
  */
 export default function RecommendationsPage() {
   const { user } = useAuth();
+  const isOnline = useOnlineStatus();
   const navigate = useNavigate();
   const [recommendations, setRecommendations] = useState([]);
   const [aqiContext, setAqiContext] = useState(null);
@@ -135,7 +137,12 @@ export default function RecommendationsPage() {
         title="Recommendations"
         subtitle="Personalised, evidence-backed suggestions for cleaner air days."
         actions={
-          aqiContext ? (
+          !isOnline ? (
+            <span className="badge text-bg-warning">
+              <i className="bi bi-wifi-off me-1" aria-hidden="true" />
+              Offline · Suggestions not live
+            </span>
+          ) : aqiContext ? (
             <span className="badge text-bg-light border">
               Local AQI: {aqiContext.value} ({aqiContext.standard})
             </span>
@@ -172,6 +179,7 @@ export default function RecommendationsPage() {
         onStatusChange={setStatusFilter}
         onGenerate={handleGenerate}
         generating={generating}
+        disabled={!isOnline}
       />
 
       {loading ? (
@@ -187,7 +195,12 @@ export default function RecommendationsPage() {
               title="No matching recommendations"
               message="Try changing your filters or click Refresh Suggestions to generate personalized health and eco actions."
               action={
-                <button type="button" className="btn btn-outline-primary" onClick={handleGenerate}>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary"
+                  onClick={handleGenerate}
+                  disabled={generating || !isOnline}
+                >
                   Refresh Suggestions
                 </button>
               }

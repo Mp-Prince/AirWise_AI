@@ -9,6 +9,22 @@
   display: none;
 }
 
+.aw-card-tabs-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+.aw-card-tabs-scroll .nav-link {
+  white-space: nowrap;
+}
+
+.aw-chat-bubble {
+  max-width: min(92%, 680px);
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 992px) {
   .aw-sidebar {
     display: flex;
@@ -19,16 +35,22 @@
   .aw-content {
     padding: 1.5rem;
   }
+  .aw-chat-bubble {
+    max-width: min(84%, 680px);
+  }
 }
 
 @media (max-width: 575.98px) {
   .aw-content {
-    padding: 1rem;
+    padding: 0.9rem 0.65rem;
   }
-  /* Full-width primary buttons on small screens when useful */
+  /* Full-width primary buttons & comfortable touch targets on small screens */
   .btn-block-mobile {
     display: block;
     width: 100%;
+  }
+  .aw-touch-btn {
+    min-height: 44px;
   }
 }
 

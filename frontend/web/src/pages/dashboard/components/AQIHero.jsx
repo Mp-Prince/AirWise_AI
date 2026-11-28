@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../../app/providers/AuthProvider.jsx';
+import { useOnlineStatus } from '../../../hooks/useOnlineStatus.js';
 import environmentalApi from '../../../services/environmentalApi';
 import DataFreshnessLabel from '../../../components/common/DataFreshnessLabel.jsx';
 
@@ -8,9 +9,10 @@ import DataFreshnessLabel from '../../../components/common/DataFreshnessLabel.js
  * AQI Hero card - shows current AQI with category, color, and health advisory.
  * Fetches real data from backend via environmentalApi and triggers OpenAQ sync on refresh.
  */
-export default function AQIHero({ onDataLoaded }) {
+export default function AQIHero({ activeLocation = null, onDataLoaded }) {
   const { user } = useAuth();
-  const [location, setLocation] = useState(null);
+  const isOnline = useOnlineStatus();
+  const [location, setLocation] = useState(activeLocation);
   const [aqiData, setAqiData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -20,28 +22,35 @@ export default function AQIHero({ onDataLoaded }) {
     if (!user) return;
     try {
       if (!forceSync) setLoading(true);
-      const locations = await environmentalApi.getLocations();
-      const defaultLocation =
-        locations.locations.find((l) => l.is_default) || locations.locations[0];
+      let targetLocation = activeLocation;
+      if (!targetLocation) {
+        const locations = await environmentalApi.getLocations();
+        targetLocation =
+          locations.locations.find((l) => l.is_default) || locations.locations[0] || null;
+      }
 
-      if (!defaultLocation) {
+      if (!targetLocation) {
         setLocation(null);
         setAqiData(null);
         setError(null);
         return;
       }
 
-      setLocation(defaultLocation);
+      setLocation(targetLocation);
 
       if (forceSync) {
-        await environmentalApi.syncAQIData(defaultLocation.id);
+        if (!isOnline) {
+          setError('You are offline. Cannot sync live AQI right now.');
+          return;
+        }
+        await environmentalApi.syncAQIData(targetLocation.id);
       }
 
-      const aqiInfo = await environmentalApi.getCurrentAQIInfo(defaultLocation.id);
+      const aqiInfo = await environmentalApi.getCurrentAQIInfo(targetLocation.id);
       setAqiData(aqiInfo);
       setError(null);
       if (onDataLoaded) {
-        onDataLoaded({ location: defaultLocation, reading: aqiInfo.reading });
+        onDataLoaded({ location: targetLocation, reading: aqiInfo.reading, synced: forceSync });
       }
     } catch (err) {
       const detail = err.response?.data?.detail;
@@ -55,13 +64,14 @@ export default function AQIHero({ onDataLoaded }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user, onDataLoaded]);
+  }, [user, activeLocation, isOnline, onDataLoaded]);
 
   useEffect(() => {
     fetchAQI(false);
   }, [fetchAQI]);
 
   const handleRefresh = () => {
+    if (!isOnline) return;
     setRefreshing(true);
     fetchAQI(true);
   };
@@ -110,9 +120,9 @@ export default function AQIHero({ onDataLoaded }) {
           <button
             className="btn btn-outline-primary btn-sm"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || !isOnline}
           >
-            {refreshing ? 'Syncing...' : 'Sync OpenAQ Now'}
+            {refreshing ? 'Syncing...' : !isOnline ? 'Offline' : 'Sync OpenAQ Now'}
           </button>
         </div>
       </div>
@@ -144,7 +154,8 @@ export default function AQIHero({ onDataLoaded }) {
           <button
             className="btn btn-outline-secondary btn-sm"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || !isOnline}
+            title={!isOnline ? 'Sync disabled while offline' : 'Sync latest AQI from OpenAQ'}
           >
             {refreshing ? (
               <>

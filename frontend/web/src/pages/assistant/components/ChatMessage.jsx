@@ -69,8 +69,7 @@ export default function ChatMessage({ message, onFeedback }) {
   return (
     <div className={`d-flex flex-column ${isUser ? 'align-items-end' : 'align-items-start'} mb-3`}>
       <div
-        className={`card ${isUser ? 'bg-primary text-white' : 'bg-white border'}`}
-        style={{ maxWidth: '88%' }}
+        className={`card aw-chat-bubble ${isUser ? 'bg-primary text-white' : 'bg-white border'}`}
       >
         <div className="card-body py-2 px-3">
           <div className="d-flex justify-content-between align-items-center gap-3 mb-1">

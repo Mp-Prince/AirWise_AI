@@ -10,6 +10,7 @@ export default function RecommendationFilters({
   onStatusChange,
   onGenerate,
   generating,
+  disabled = false,
 }) {
   return (
     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -45,7 +46,7 @@ export default function RecommendationFilters({
         type="button"
         className="btn btn-primary btn-sm"
         onClick={onGenerate}
-        disabled={generating}
+        disabled={generating || disabled}
       >
         {generating ? (
           <>

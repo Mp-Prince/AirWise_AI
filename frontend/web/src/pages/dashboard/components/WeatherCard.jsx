@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../../app/providers/AuthProvider.jsx';
+import { useOnlineStatus } from '../../../hooks/useOnlineStatus.js';
 import environmentalApi from '../../../services/environmentalApi';
 import DataFreshnessLabel from '../../../components/common/DataFreshnessLabel.jsx';
 
@@ -8,9 +9,10 @@ import DataFreshnessLabel from '../../../components/common/DataFreshnessLabel.js
  * Weather card - shows current weather with description and UV advisory.
  * Fetches real data from backend via environmentalApi and triggers sync on refresh.
  */
-export default function WeatherCard() {
+export default function WeatherCard({ activeLocation = null }) {
   const { user } = useAuth();
-  const [location, setLocation] = useState(null);
+  const isOnline = useOnlineStatus();
+  const [location, setLocation] = useState(activeLocation);
   const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -20,24 +22,31 @@ export default function WeatherCard() {
     if (!user) return;
     try {
       if (!forceSync) setLoading(true);
-      const locations = await environmentalApi.getLocations();
-      const defaultLocation =
-        locations.locations.find((l) => l.is_default) || locations.locations[0];
+      let targetLocation = activeLocation;
+      if (!targetLocation) {
+        const locations = await environmentalApi.getLocations();
+        targetLocation =
+          locations.locations.find((l) => l.is_default) || locations.locations[0] || null;
+      }
 
-      if (!defaultLocation) {
+      if (!targetLocation) {
         setLocation(null);
         setWeatherData(null);
         setError(null);
         return;
       }
 
-      setLocation(defaultLocation);
+      setLocation(targetLocation);
 
       if (forceSync) {
-        await environmentalApi.syncWeatherData(defaultLocation.id);
+        if (!isOnline) {
+          setError('You are offline. Cannot sync live weather right now.');
+          return;
+        }
+        await environmentalApi.syncWeatherData(targetLocation.id);
       }
 
-      const weatherInfo = await environmentalApi.getCurrentWeatherInfo(defaultLocation.id);
+      const weatherInfo = await environmentalApi.getCurrentWeatherInfo(targetLocation.id);
       setWeatherData(weatherInfo);
       setError(null);
     } catch (err) {
@@ -52,13 +61,14 @@ export default function WeatherCard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [user, activeLocation, isOnline]);
 
   useEffect(() => {
     fetchWeather(false);
   }, [fetchWeather]);
 
   const handleRefresh = () => {
+    if (!isOnline) return;
     setRefreshing(true);
     fetchWeather(true);
   };
@@ -104,7 +114,8 @@ export default function WeatherCard() {
           <button
             className="btn btn-outline-secondary btn-sm"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || !isOnline}
+            aria-label="Refresh weather"
           >
             {refreshing ? 'Syncing...' : 'Sync Weather'}
           </button>
@@ -149,7 +160,8 @@ export default function WeatherCard() {
           <button
             className="btn btn-outline-secondary btn-sm"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={refreshing || !isOnline}
+            aria-label="Refresh weather"
           >
             {refreshing ? (
               <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
