@@ -108,36 +108,82 @@ def build_deterministic_rules(
                 "category": RecommendationCategory.HEALTH,
                 "title": "Schedule outdoor errands before 10:00 AM or after sunset",
                 "description": (
-                    f"Current temperature is {temperature_c:.1f}°C. Shifting outdoor tasks to "
+                    f"Current temperature in {loc_label} is {temperature_c:.1f}°C. Shifting outdoor tasks to "
                     "cooler hours reduces heat stress and peak midday ozone exposure."
                 ),
-                "reasoning": f"Triggered by high ambient temperature ({temperature_c:.1f}°C).",
+                "reasoning": f"Triggered by high ambient temperature ({temperature_c:.1f}°C) in {loc_label}.",
             }
         )
 
-    rules.append(
-        {
-            "category": RecommendationCategory.ECO,
-            "title": "Replace one short solo vehicle trip with metro, bus, or walking",
-            "description": (
-                "Shifting short daily trips to public transit or active travel lowers "
-                "tailpipe PM2.5 and estimated CO2e emissions."
-            ),
-            "reasoning": "Sustainable transport option tailored for everyday commute routines.",
-        }
-    )
-
-    rules.append(
-        {
-            "category": RecommendationCategory.LIFESTYLE,
-            "title": "Ventilate indoors during cleaner air hours",
-            "description": (
-                "Cross-ventilate rooms when outdoor AQI is low and avoid burning incense, "
-                "candles, or solid waste indoors to keep indoor PM2.5 low."
-            ),
-            "reasoning": "Indoor source control helps protect respiratory health.",
-        }
-    )
+    if aqi_value is not None and aqi_value >= 101:
+        rules.append(
+            {
+                "category": RecommendationCategory.ECO,
+                "title": f"Choose enclosed transit over solo driving in {loc_label}",
+                "description": (
+                    f"With AQI at {aqi_value} ({aqi_standard}) in {loc_label}, taking enclosed metro "
+                    "or bus transit instead of a solo car cuts tailpipe PM2.5 while reducing roadside exposure."
+                ),
+                "reasoning": f"Adapted commute option for {loc_label} at AQI {aqi_value} ({aqi_standard}).",
+            }
+        )
+        rules.append(
+            {
+                "category": RecommendationCategory.LIFESTYLE,
+                "title": f"Keep windows closed and protect indoor air in {loc_label}",
+                "description": (
+                    f"Outdoor AQI in {loc_label} is {aqi_value} ({aqi_standard}). Keep windows closed "
+                    "during polluted hours and avoid indoor smoke from incense, candles, or solid waste."
+                ),
+                "reasoning": f"Triggered by elevated AQI {aqi_value} ({aqi_standard}) in {loc_label}.",
+            }
+        )
+    elif aqi_value is not None:
+        rules.append(
+            {
+                "category": RecommendationCategory.ECO,
+                "title": f"Swap one short solo drive for walking, cycling, or transit in {loc_label}",
+                "description": (
+                    f"With AQI at {aqi_value} ({aqi_standard}) in {loc_label}, shifting a short daily "
+                    "trip to public transit or active travel lowers tailpipe PM2.5 and estimated CO2e."
+                ),
+                "reasoning": f"Adapted commute option for {loc_label} at AQI {aqi_value} ({aqi_standard}).",
+            }
+        )
+        rules.append(
+            {
+                "category": RecommendationCategory.LIFESTYLE,
+                "title": f"Ventilate indoors during clean-air hours in {loc_label}",
+                "description": (
+                    f"Outdoor AQI in {loc_label} is {aqi_value} ({aqi_standard}). Cross-ventilate rooms "
+                    "during cleaner hours and avoid burning incense, candles, or solid waste indoors."
+                ),
+                "reasoning": f"Adapted indoor ventilation advice for {loc_label} at AQI {aqi_value} ({aqi_standard}).",
+            }
+        )
+    else:
+        rules.append(
+            {
+                "category": RecommendationCategory.ECO,
+                "title": f"Plan one lower-emission commute trip in {loc_label}",
+                "description": (
+                    f"Once live AQI is synced for {loc_label}, replacing a short solo car trip with "
+                    "metro, bus, or active travel lowers local PM2.5 and estimated CO2e emissions."
+                ),
+                "reasoning": f"Sustainable transport option tailored for {loc_label}.",
+            }
+        )
+        rules.append(
+            {
+                "category": RecommendationCategory.LIFESTYLE,
+                "title": f"Protect indoor air quality in {loc_label}",
+                "description": (
+                    f"Sync live outdoor AQI for {loc_label} before cross-ventilating rooms, and avoid "
+                    "burning incense, candles, or solid waste indoors to keep indoor PM2.5 low."
+                ),
+                "reasoning": f"Indoor source control tailored for {loc_label}.",
+            }
+        )
 
     return rules
 
@@ -180,6 +226,24 @@ class RecommendationService:
             "health_conditions": health_conditions,
         }
 
+    @staticmethod
+    def _candidate_signature(item: dict) -> tuple[str, str, str, Optional[str]]:
+        return (
+            str(item["category"]),
+            str(item["title"]),
+            str(item["description"]),
+            item.get("reasoning"),
+        )
+
+    @staticmethod
+    def _model_signature(model: RecommendationModel) -> tuple[str, str, str, Optional[str]]:
+        return (
+            str(model.category),
+            str(model.title),
+            str(model.description),
+            model.reasoning,
+        )
+
     async def list_recommendations(
         self,
         user_id: UUID,
@@ -190,9 +254,40 @@ class RecommendationService:
         ctx = await self._get_context(user_id)
         items = await self.repo.list_for_user(user_id, category=category, status=status)
 
-        if auto_generate_if_empty and not items and not category and status in (None, RecommendationStatus.PENDING):
-            await self.generate_for_user(user_id, ctx=ctx)
-            items = await self.repo.list_for_user(user_id, category=category, status=status)
+        if auto_generate_if_empty and not category and status in (None, RecommendationStatus.PENDING):
+            candidates = build_deterministic_rules(
+                aqi_value=ctx["aqi_value"],
+                aqi_standard=ctx["aqi_standard"],
+                location_name=ctx["location_name"],
+                sensitivities=ctx["sensitivities"],
+                health_conditions=ctx["health_conditions"],
+                temperature_c=ctx["temperature_c"],
+            )
+            desired_sigs = {self._candidate_signature(c) for c in candidates}
+            all_recent = items if status is None else await self.repo.list_for_user(user_id)
+            recent_cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+
+            def _is_recent(rec: RecommendationModel) -> bool:
+                if not rec.created_at:
+                    return False
+                ts = rec.created_at if rec.created_at.tzinfo else rec.created_at.replace(tzinfo=timezone.utc)
+                return ts >= recent_cutoff
+
+            has_stale_pending = any(
+                r.status == RecommendationStatus.PENDING and self._model_signature(r) not in desired_sigs
+                for r in all_recent
+            )
+            handled_sigs = {
+                self._model_signature(r)
+                for r in all_recent
+                if r.status == RecommendationStatus.PENDING
+                or (r.status in (RecommendationStatus.ACCEPTED, RecommendationStatus.DISMISSED) and _is_recent(r))
+            }
+            has_new_candidate = any(sig not in handled_sigs for sig in desired_sigs)
+
+            if not items or has_stale_pending or has_new_candidate:
+                await self.generate_for_user(user_id, ctx=ctx)
+                items = await self.repo.list_for_user(user_id, category=category, status=status)
 
         return RecommendationListResponse(
             recommendations=[RecommendationResponse.model_validate(r) for r in items],
@@ -231,17 +326,39 @@ class RecommendationService:
         except Exception:
             source_doc_ids = []
 
-        existing_pending = await self.repo.list_for_user(
-            user_id, status=RecommendationStatus.PENDING
-        )
-        existing_titles = {r.title for r in existing_pending}
+        existing_recent = await self.repo.list_for_user(user_id)
+        existing_pending = [r for r in existing_recent if r.status == RecommendationStatus.PENDING]
+        desired_sigs = {self._candidate_signature(item) for item in candidates}
 
         now = datetime.now(timezone.utc)
+        recent_cutoff = now - timedelta(hours=24)
+        kept_signatures: set[tuple[str, str, str, Optional[str]]] = set()
+        for existing in existing_recent:
+            if existing.status == RecommendationStatus.ACCEPTED and existing.created_at:
+                ts = (
+                    existing.created_at
+                    if existing.created_at.tzinfo
+                    else existing.created_at.replace(tzinfo=timezone.utc)
+                )
+                if ts >= recent_cutoff and self._model_signature(existing) in desired_sigs:
+                    kept_signatures.add(self._model_signature(existing))
+
+        for existing in existing_pending:
+            sig = self._model_signature(existing)
+            if sig in desired_sigs and sig not in kept_signatures:
+                kept_signatures.add(sig)
+            else:
+                # Expire outdated or duplicate pending cards so switching location/AQI updates the feed.
+                existing.status = RecommendationStatus.EXPIRED
+                existing.updated_at = now
+
         expires = now + timedelta(hours=24)
         new_models: list[RecommendationModel] = []
         for item in candidates:
-            if item["title"] in existing_titles:
+            sig = self._candidate_signature(item)
+            if sig in kept_signatures:
                 continue
+            kept_signatures.add(sig)
             new_models.append(
                 RecommendationModel(
                     user_id=user_id,
@@ -259,6 +376,8 @@ class RecommendationService:
 
         if new_models:
             await self.repo.add_many(new_models)
+        elif existing_pending:
+            await self.session.flush()
 
         return [RecommendationResponse.model_validate(m) for m in new_models]
 

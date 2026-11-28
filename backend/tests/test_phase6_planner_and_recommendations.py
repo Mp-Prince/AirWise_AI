@@ -50,3 +50,17 @@ def test_deterministic_recommendation_rules():
     titles = " ".join(r["title"].lower() for r in high_aqi_sensitive)
     assert "indoors" in titles
     assert "10:00 am" in titles
+    assert "delhi" in titles
+    assert "keep windows closed" in titles
+
+    clean_air = build_deterministic_rules(
+        aqi_value=32,
+        aqi_standard="US_AQI",
+        location_name="Mysuru",
+        sensitivities=[],
+        health_conditions=[],
+    )
+    clean_titles = " ".join(r["title"].lower() for r in clean_air)
+    assert "mysuru" in clean_titles
+    assert "ventilate indoors" in clean_titles
+    assert "keep windows closed" not in clean_titles

@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.modules.users.models import UserModel
 from app.modules.user_profiles.models import UserProfileModel
 from app.modules.locations.models import LocationModel
-from app.modules.families.models import FamilyModel
+from app.modules.families.models import FamilyModel, FamilyGoalModel
 from app.modules.family_members.models import FamilyMemberModel
 from app.modules.air_quality_readings.models import AirQualityReadingModel
 from app.modules.weather_readings.models import WeatherReadingModel
