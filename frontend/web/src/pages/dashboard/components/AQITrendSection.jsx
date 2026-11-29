@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import environmentalApi from '../../../services/environmentalApi.js';
 import LoadingSpinner from '../../../components/common/LoadingSpinner.jsx';
 import AQITrendChart from '../../../components/charts/AQITrendChart.jsx';
@@ -10,7 +10,9 @@ export default function AQITrendSection({ location, refreshKey = 0, isOffline = 
   const [limit, setLimit] = useState(24);
   const [readings, setReadings] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
+  const autoSyncedLocationRef = useRef(null);
 
   const loadHistory = useCallback(async () => {
     if (!location?.id) {
@@ -21,17 +23,48 @@ export default function AQITrendSection({ location, refreshKey = 0, isOffline = 
     setError(null);
     try {
       const res = await environmentalApi.getAQIHistory(location.id, { limit });
-      setReadings(res?.readings || []);
+      const rows = res?.readings || [];
+      setReadings(rows);
+
+      if (
+        rows.length <= 1 &&
+        !isOffline &&
+        autoSyncedLocationRef.current !== location.id
+      ) {
+        autoSyncedLocationRef.current = location.id;
+        try {
+          await environmentalApi.syncAQIData(location.id);
+          const refreshed = await environmentalApi.getAQIHistory(location.id, { limit });
+          setReadings(refreshed?.readings || rows);
+        } catch {
+          // Keep existing rows if background history backfill fails
+        }
+      }
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load AQI history');
     } finally {
       setLoading(false);
     }
-  }, [location?.id, limit, refreshKey]);
+  }, [location?.id, limit, refreshKey, isOffline]);
 
   useEffect(() => {
     loadHistory();
   }, [loadHistory]);
+
+  const handleSyncHistory = async () => {
+    if (!location?.id || isOffline || syncing) return;
+    setSyncing(true);
+    setError(null);
+    try {
+      await environmentalApi.syncAQIData(location.id);
+      const res = await environmentalApi.getAQIHistory(location.id, { limit });
+      setReadings(res?.readings || []);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to sync AQI history');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <div className="card shadow-sm mt-3">
@@ -45,17 +78,40 @@ export default function AQITrendSection({ location, refreshKey = 0, isOffline = 
               Recorded readings over time {isOffline ? '(offline — not live)' : ''}
             </div>
           </div>
-          <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto' }}
-            aria-label="AQI history reading limit"
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
-          >
-            <option value={12}>Latest 12 readings</option>
-            <option value={24}>Latest 24 readings</option>
-            <option value={48}>Latest 48 readings</option>
-          </select>
+          <div className="d-flex align-items-center gap-2">
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto' }}
+              aria-label="AQI history reading limit"
+              value={limit}
+              onChange={(e) => setLimit(Number(e.target.value))}
+            >
+              <option value={12}>Latest 12 readings</option>
+              <option value={24}>Latest 24 readings</option>
+              <option value={48}>Latest 48 readings</option>
+            </select>
+            {location && (
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                onClick={handleSyncHistory}
+                disabled={syncing || isOffline}
+                title={isOffline ? 'Sync disabled while offline' : 'Sync recent hourly readings from OpenAQ'}
+              >
+                {syncing ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true" />
+                    Syncing...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />
+                    Sync
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {!location ? (
@@ -69,10 +125,17 @@ export default function AQITrendSection({ location, refreshKey = 0, isOffline = 
             {error}
           </div>
         ) : (
-          <AQITrendChart
-            readings={readings}
-            standard={readings[0]?.aqi_standard}
-          />
+          <>
+            <AQITrendChart
+              readings={readings}
+              standard={readings[0]?.aqi_standard}
+            />
+            {readings.length === 1 && (
+              <p className="small text-supporting text-center mt-2 mb-0">
+                Only 1 recorded reading is stored so far. Click Sync to fetch recent hourly OpenAQ readings.
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>

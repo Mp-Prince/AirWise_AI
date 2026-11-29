@@ -59,7 +59,15 @@ export default function TopNavbar() {
             const info = await environmentalApi.getCurrentAQIInfo(def.id);
             if (!active) return;
             const val = info?.reading?.aqi_value;
-            if (val !== null && val !== undefined && val >= 101) {
+            let threshold = 101;
+            try {
+              const saved = JSON.parse(localStorage.getItem('airwise_notification_prefs') || '{}');
+              const parsed = Number(saved.aqiAlertThreshold);
+              if (Number.isFinite(parsed) && parsed > 0) threshold = parsed;
+            } catch {
+              // Keep default threshold 101
+            }
+            if (val !== null && val !== undefined && val >= threshold) {
               setAqiAlert({
                 city: def.city || def.name,
                 aqi: val,

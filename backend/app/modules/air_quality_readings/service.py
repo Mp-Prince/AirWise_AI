@@ -1,5 +1,5 @@
 """Air quality data service with OpenAQ v3 integration and caching."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import math
 from typing import Optional
@@ -105,14 +105,50 @@ class AirQualityService:
             return round(value * 1000.0, 2)
         return round(value, 2)
 
+    @staticmethod
+    def _rank_openaq_location(loc: dict, now: Optional[datetime] = None) -> tuple[int, int, float]:
+        """Rank OpenAQ stations by data recency first, then PM2.5/PM10 sensors, then distance."""
+        ref_now = now or datetime.now(timezone.utc)
+        dt_last_str = ((loc.get("datetimeLast") or {}).get("utc")) or (
+            (loc.get("datetimeLast") or {}).get("local")
+        )
+        recency_bucket = 2
+        if dt_last_str:
+            try:
+                dt_last = datetime.fromisoformat(dt_last_str.replace("Z", "+00:00"))
+                if dt_last.tzinfo is None:
+                    dt_last = dt_last.replace(tzinfo=timezone.utc)
+                age_days = (ref_now - dt_last).total_seconds() / 86400.0
+                if age_days <= 7:
+                    recency_bucket = 0
+                elif age_days <= 90:
+                    recency_bucket = 1
+            except ValueError:
+                pass
+
+        sensor_params = {
+            (s.get("parameter") or {}).get("name", "").lower()
+            for s in (loc.get("sensors") or [])
+        }
+        if "pm25" in sensor_params:
+            pm_bucket = 0
+        elif "pm10" in sensor_params:
+            pm_bucket = 1
+        else:
+            pm_bucket = 2
+
+        distance = loc.get("distance")
+        return (recency_bucket, pm_bucket, float(distance) if distance is not None else float("inf"))
+
     async def fetch_from_openaq(
         self,
         latitude: float,
         longitude: float,
         radius_km: int = 25,
         limit: int = 10,
+        include_history: bool = True,
     ) -> list[AirQualityReadingCreate]:
-        """Fetch latest air quality readings from OpenAQ v3 near coordinates."""
+        """Fetch latest and recent hourly air quality readings from OpenAQ v3 near coordinates."""
         settings = get_settings()
         if not settings.OPENAQ_API_KEY:
             raise ValueError("OpenAQ API key not configured")
@@ -137,17 +173,8 @@ class AirQualityService:
             if not locations:
                 return []
 
-            # Prefer closest locations that have sensors for PM2.5 or PM10
-            def _rank_location(loc: dict) -> tuple[int, float]:
-                sensor_params = {
-                    (s.get("parameter") or {}).get("name", "").lower()
-                    for s in loc.get("sensors", [])
-                }
-                has_pm = 0 if ("pm25" in sensor_params or "pm10" in sensor_params) else 1
-                distance = loc.get("distance")
-                return (has_pm, float(distance) if distance is not None else float("inf"))
-
-            locations.sort(key=_rank_location)
+            now_utc = datetime.now(timezone.utc)
+            locations.sort(key=lambda loc: self._rank_openaq_location(loc, now=now_utc))
 
             readings: list[AirQualityReadingCreate] = []
             for loc in locations[:5]:
@@ -203,22 +230,31 @@ class AirQualityService:
                         measurements[mapped_param] = {
                             "value": norm_val,
                             "measured_at": parsed_dt,
+                            "sensor_id": sensor_id,
+                            "units": param_info.get("units"),
                         }
 
                 if not measurements:
                     continue
 
                 # Never invent an AQI if neither PM2.5 nor PM10 is available
-                pm25_value = measurements.get("pm25", {}).get("value")
-                pm10_value = measurements.get("pm10", {}).get("value")
+                pm25_entry = measurements.get("pm25")
+                pm10_entry = measurements.get("pm10")
+                pm25_value = pm25_entry["value"] if pm25_entry else None
+                pm10_value = pm10_entry["value"] if pm10_entry else None
                 if pm25_value is not None:
                     aqi_value = self._pm25_to_aqi(pm25_value)
+                    primary_param = "pm25"
+                    primary_entry = pm25_entry
                 elif pm10_value is not None:
                     aqi_value = self._pm10_to_aqi(pm10_value)
+                    primary_param = "pm10"
+                    primary_entry = pm10_entry
                 else:
                     continue
 
                 measured_at = max(m["measured_at"] for m in measurements.values())
+                seen_timestamps: set[datetime] = {measured_at}
                 readings.append(
                     AirQualityReadingCreate(
                         location_id=UUID(int=0),  # Set by sync_location_data
@@ -235,7 +271,56 @@ class AirQualityService:
                         is_estimated=False,
                     )
                 )
-                # Use the closest valid monitoring station
+
+                # Backfill recent hourly history from the primary active PM sensor
+                if include_history and primary_entry and primary_entry.get("sensor_id"):
+                    try:
+                        dt_from = (now_utc - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        hist_resp = await client.get(
+                            f"{OPENAQ_BASE_URL}/sensors/{primary_entry['sensor_id']}/hours",
+                            params={"datetime_from": dt_from, "limit": 48},
+                            headers=headers,
+                        )
+                        if hist_resp.status_code == 200:
+                            for row in hist_resp.json().get("results", []):
+                                val = self._normalize_value(
+                                    primary_param,
+                                    row.get("value"),
+                                    primary_entry.get("units"),
+                                )
+                                if val is None:
+                                    continue
+                                period = row.get("period") or {}
+                                dt_to = (period.get("datetimeTo") or {}).get("utc") or (
+                                    period.get("datetimeTo") or {}
+                                ).get("local")
+                                if not dt_to:
+                                    continue
+                                hr_dt = datetime.fromisoformat(dt_to.replace("Z", "+00:00"))
+                                if hr_dt >= measured_at or hr_dt in seen_timestamps:
+                                    continue
+                                seen_timestamps.add(hr_dt)
+                                hr_aqi = (
+                                    self._pm25_to_aqi(val)
+                                    if primary_param == "pm25"
+                                    else self._pm10_to_aqi(val)
+                                )
+                                readings.append(
+                                    AirQualityReadingCreate(
+                                        location_id=UUID(int=0),
+                                        provider="OpenAQ",
+                                        aqi_value=hr_aqi,
+                                        aqi_standard="US_AQI",
+                                        pm25=val if primary_param == "pm25" else None,
+                                        pm10=val if primary_param == "pm10" else None,
+                                        measured_at=hr_dt,
+                                        is_estimated=False,
+                                    )
+                                )
+                    except Exception as exc:
+                        logger.warning("OpenAQ hourly history fetch skipped: %s", exc)
+
+                # Use the closest active valid monitoring station
                 break
 
         return readings

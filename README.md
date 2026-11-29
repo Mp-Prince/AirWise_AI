@@ -90,7 +90,6 @@ npm run preview
 
 ```text
 AirWise_AI/
-├── .md/                                # Architecture specs, schemas, workflows & phase plan
 ├── README.md                           # Project setup & component handbook (this file)
 ├── backend/
 │   ├── alembic.ini                     # Alembic configuration

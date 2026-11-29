@@ -224,7 +224,7 @@ export default function AQIHero({ activeLocation = null, onDataLoaded }) {
             {is_stale && (
               <div className="alert alert-warning mt-3 mb-0 small">
                 <i className="bi bi-exclamation-triangle me-1" aria-hidden="true" />
-                Data is {data_age_minutes} minutes old — click Refresh to check for newer readings.
+                Latest OpenAQ station measurement is {data_age_minutes} minutes old (upstream monitors update periodically).
               </div>
             )}
           </div>

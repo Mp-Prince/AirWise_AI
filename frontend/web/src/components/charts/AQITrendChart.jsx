@@ -56,7 +56,8 @@ export default function AQITrendChart({ readings, standard }) {
         backgroundColor: 'rgba(23, 107, 91, 0.14)',
         tension: 0.25,
         fill: true,
-        pointRadius: 3,
+        pointRadius: ordered.length <= 3 ? 5 : 3,
+        pointHoverRadius: 6,
       },
     ],
   };

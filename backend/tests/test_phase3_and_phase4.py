@@ -29,6 +29,33 @@ def test_openaq_v3_aqi_and_unit_normalization():
     assert svc._normalize_value("pm25", -999.0, "µg/m³") is None
 
 
+def test_openaq_location_ranking_prefers_active_recent_station():
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+    retired_closer = {
+        "id": 797,
+        "distance": 2100,
+        "datetimeLast": {"utc": "2018-02-22T03:00:00Z"},
+        "sensors": [{"parameter": {"name": "pm25"}}],
+    }
+    active_pm10 = {
+        "id": 5574,
+        "distance": 2600,
+        "datetimeLast": {"utc": "2026-11-29T10:00:00Z"},
+        "sensors": [{"parameter": {"name": "pm10"}}],
+    }
+    active_pm25 = {
+        "id": 5548,
+        "distance": 7000,
+        "datetimeLast": {"utc": "2026-11-29T10:15:00Z"},
+        "sensors": [{"parameter": {"name": "pm25"}}],
+    }
+    ranked = sorted(
+        [retired_closer, active_pm10, active_pm25],
+        key=lambda loc: AirQualityService._rank_openaq_location(loc, now=now),
+    )
+    assert [loc["id"] for loc in ranked] == [5548, 5574, 797]
+
+
 def test_weather_parsing_and_location_schema():
     wsvc = WeatherService(None)
     reading = wsvc._parse_openweather_response(
