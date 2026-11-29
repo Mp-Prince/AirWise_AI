@@ -4,7 +4,7 @@ uvicorn[standard]
 sqlalchemy[asyncio]
 psycopg[binary]
 asyncpg
-pydantic-settings
+python-dotenv
 email-validator
 
 # Phase 1: database models & migrations

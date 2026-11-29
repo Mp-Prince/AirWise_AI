@@ -3,10 +3,13 @@
 Phase 0: app boot + health check only. Entity module routers
 (app/modules/<entity>/routes.py) are mounted as each phase lands them.
 """
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import get_settings
 from app.modules.users.routes import router as auth_router
 from app.modules.user_profiles.routes import router as profile_router
 from app.modules.locations.routes import router as locations_router
@@ -44,10 +47,14 @@ import app.modules.family_members.models
 import app.modules.indoor_plants.models
 import app.modules.plant_reminders.models
 
-settings = get_settings()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+APP_NAME = os.getenv("APP_NAME", "AirWise AI")
+APP_ENV = os.getenv("APP_ENV", "development")
+API_V1_PREFIX = os.getenv("API_V1_PREFIX", "/api/v1")
 
 app = FastAPI(
-    title=settings.APP_NAME,
+    title=APP_NAME,
     version="0.1.0",
     description="Air quality, planning and impact platform API.",
 )
@@ -61,36 +68,36 @@ app.add_middleware(
 )
 
 # Mount auth router
-app.include_router(auth_router, prefix=settings.API_V1_PREFIX + "/auth")
+app.include_router(auth_router, prefix=API_V1_PREFIX + "/auth")
 # Mount profile router (Phase 2)
-app.include_router(profile_router, prefix=settings.API_V1_PREFIX + "/profile")
+app.include_router(profile_router, prefix=API_V1_PREFIX + "/profile")
 # Mount Phase 3 routers
-app.include_router(locations_router, prefix=settings.API_V1_PREFIX + "/locations")
-app.include_router(air_quality_router, prefix=settings.API_V1_PREFIX + "/air-quality")
-app.include_router(weather_router, prefix=settings.API_V1_PREFIX + "/weather")
+app.include_router(locations_router, prefix=API_V1_PREFIX + "/locations")
+app.include_router(air_quality_router, prefix=API_V1_PREFIX + "/air-quality")
+app.include_router(weather_router, prefix=API_V1_PREFIX + "/weather")
 # Mount Phase 4 routers
-app.include_router(knowledge_documents_router, prefix=settings.API_V1_PREFIX + "/knowledge")
-app.include_router(document_chunks_router, prefix=settings.API_V1_PREFIX + "/chunks")
-app.include_router(rag_router, prefix=settings.API_V1_PREFIX + "/rag")
+app.include_router(knowledge_documents_router, prefix=API_V1_PREFIX + "/knowledge")
+app.include_router(document_chunks_router, prefix=API_V1_PREFIX + "/chunks")
+app.include_router(rag_router, prefix=API_V1_PREFIX + "/rag")
 # Mount Phase 5 router
-app.include_router(assistant_router, prefix=settings.API_V1_PREFIX + "/assistant")
+app.include_router(assistant_router, prefix=API_V1_PREFIX + "/assistant")
 # Mount Phase 6 routers
-app.include_router(routines_router, prefix=settings.API_V1_PREFIX + "/routines")
-app.include_router(recommendations_router, prefix=settings.API_V1_PREFIX + "/recommendations")
+app.include_router(routines_router, prefix=API_V1_PREFIX + "/routines")
+app.include_router(recommendations_router, prefix=API_V1_PREFIX + "/recommendations")
 # Mount Phase 7 routers
-app.include_router(emission_factors_router, prefix=settings.API_V1_PREFIX + "/emission-factors")
-app.include_router(impact_router, prefix=settings.API_V1_PREFIX + "/impact")
+app.include_router(emission_factors_router, prefix=API_V1_PREFIX + "/emission-factors")
+app.include_router(impact_router, prefix=API_V1_PREFIX + "/impact")
 # Mount Phase 8 router
-app.include_router(families_router, prefix=settings.API_V1_PREFIX + "/families")
+app.include_router(families_router, prefix=API_V1_PREFIX + "/families")
 # Mount Phase 10 router
-app.include_router(plants_router, prefix=settings.API_V1_PREFIX + "/plants")
+app.include_router(plants_router, prefix=API_V1_PREFIX + "/plants")
 
 
 @app.get("/", tags=["health"])
 def root() -> dict[str, str]:
-    return {"app": settings.APP_NAME, "status": "ok"}
+    return {"app": APP_NAME, "status": "ok"}
 
 
-@app.get(f"{settings.API_V1_PREFIX}/health", tags=["health"])
+@app.get(f"{API_V1_PREFIX}/health", tags=["health"])
 def health() -> dict[str, str]:
-    return {"status": "healthy", "env": settings.APP_ENV}
+    return {"status": "healthy", "env": APP_ENV}

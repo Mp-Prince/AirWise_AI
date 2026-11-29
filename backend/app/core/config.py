@@ -1,19 +1,18 @@
-"""Application settings loaded from backend/.env (never committed)."""
+"""Application settings loaded from backend/.env via python-dotenv (never committed)."""
+from dataclasses import dataclass
 from functools import lru_cache
+import os
 from pathlib import Path
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from dotenv import load_dotenv
 
-# Explicitly point to backend/.env regardless of working directory
+# Explicitly load backend/.env regardless of working directory (OS env takes precedence)
 BACKEND_ENV = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(dotenv_path=BACKEND_ENV)
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=str(BACKEND_ENV), env_file_encoding="utf-8", extra="ignore"
-    )
-
-    # All values loaded from backend/.env — no hardcoded defaults
+@dataclass(frozen=True)
+class Settings:
     APP_NAME: str
     APP_ENV: str
     API_V1_PREFIX: str
@@ -39,4 +38,21 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    load_dotenv(dotenv_path=BACKEND_ENV)
+    return Settings(
+        APP_NAME=os.getenv("APP_NAME", "AirWise AI"),
+        APP_ENV=os.getenv("APP_ENV", "development"),
+        API_V1_PREFIX=os.getenv("API_V1_PREFIX", "/api/v1"),
+        DATABASE_URL=os.getenv("DATABASE_URL", ""),
+        SECRET_KEY=os.getenv("SECRET_KEY", ""),
+        ACCESS_TOKEN_EXPIRE_MINUTES=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")),
+        REFRESH_TOKEN_EXPIRE_DAYS=int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7")),
+        CORS_ORIGINS=os.getenv("CORS_ORIGINS", "*"),
+        OPENAQ_API_KEY=os.getenv("OPENAQ_API_KEY", ""),
+        GEOCODING_API_KEY=os.getenv("GEOCODING_API_KEY", ""),
+        OPENWEATHERMAP_API_KEY=os.getenv("OPENWEATHERMAP_API_KEY", ""),
+        LLM_API_KEY=os.getenv("LLM_API_KEY", ""),
+        LLM_MODEL=os.getenv("LLM_MODEL", "gemini-3-flash-preview"),
+        EMBEDDING_API_KEY=os.getenv("EMBEDDING_API_KEY", ""),
+        ASSISTANT_RATE_LIMIT_PER_MINUTE=int(os.getenv("ASSISTANT_RATE_LIMIT_PER_MINUTE", "20")),
+    )
