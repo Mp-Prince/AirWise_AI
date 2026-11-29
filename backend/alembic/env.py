@@ -28,6 +28,8 @@ from app.modules.document_chunks.models import DocumentChunkModel
 from app.modules.chat_conversations.models import ChatConversationModel
 from app.modules.chat_messages.models import ChatMessageModel
 from app.modules.rag.models import KnowledgeAuditLogModel
+from app.modules.indoor_plants.models import IndoorPlantModel
+from app.modules.plant_reminders.models import PlantReminderModel
 
 config = context.config
 

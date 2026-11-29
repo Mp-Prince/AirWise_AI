@@ -45,6 +45,7 @@ export default function ImpactBreakdown({ breakdown, records, onViewCalculation,
                     <tr>
                       <th>Date</th>
                       <th>Activity</th>
+                      <th>Replaced → Chosen</th>
                       <th>CO2e Avoided</th>
                       <th>Status</th>
                       <th className="text-end">Actions</th>
@@ -57,6 +58,11 @@ export default function ImpactBreakdown({ breakdown, records, onViewCalculation,
                           {new Date(rec.recorded_at).toLocaleDateString()}
                         </td>
                         <td className="small">{rec.description || 'Sustainable activity'}</td>
+                        <td className="small text-supporting">
+                          {rec.baseline_co2e_kg !== null && rec.baseline_co2e_kg !== undefined
+                            ? `${Number(rec.baseline_co2e_kg).toFixed(3)} → ${Number(rec.alternative_co2e_kg || 0).toFixed(3)} kg`
+                            : '—'}
+                        </td>
                         <td className="fw-semibold small">{Number(rec.co2e_kg).toFixed(3)} kg</td>
                         <td>
                           <span className="badge text-bg-light border">

@@ -57,6 +57,8 @@ class ImpactRecordListResponse(BaseModel):
 class ImpactTrendPoint(BaseModel):
     date: date
     co2e_kg: float
+    baseline_co2e_kg: float = 0.0
+    alternative_co2e_kg: float = 0.0
     activities: int
 
 

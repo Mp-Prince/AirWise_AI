@@ -1,9 +1,14 @@
 """Unit tests for Phase 7 (Environmental Impact Engine & Emission Factors)."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
+import uuid
+
+import pytest
 
 from app.modules.emission_factors.service import DEFAULT_EMISSION_FACTORS
 from app.modules.impact_records.service import (
     IMPACT_DISCLAIMER,
+    ImpactService,
     calculate_co2e_impact,
     compute_active_streak,
 )
@@ -43,3 +48,42 @@ def test_default_factors_and_honest_disclaimer():
     assert all(f["source"] and f["unit"] for f in DEFAULT_EMISSION_FACTORS)
     assert "estimated" in IMPACT_DISCLAIMER.lower()
     assert "no personal pm2.5 reduction" in IMPACT_DISCLAIMER.lower()
+
+
+@pytest.mark.asyncio
+async def test_summary_trend_includes_baseline_and_alternative_co2e():
+    day1 = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc)
+    day2 = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
+
+    fake_records = [
+        SimpleNamespace(
+            co2e_kg=1.43,
+            baseline_co2e_kg=1.71,
+            alternative_co2e_kg=0.28,
+            recorded_at=day1,
+            factor_snapshot={"activity_category": "transport", "alternative_mode": "metro_rail"},
+        ),
+        SimpleNamespace(
+            co2e_kg=0.855,
+            baseline_co2e_kg=1.71,
+            alternative_co2e_kg=0.855,
+            recorded_at=day2,
+            factor_snapshot={"activity_category": "transport", "alternative_mode": "petrol_car"},
+        ),
+    ]
+
+    class FakeRepo:
+        async def list_for_user(self, *_args, **_kwargs):
+            return fake_records
+
+    svc = ImpactService(session=None)
+    svc.repo = FakeRepo()
+    summary = await svc.get_summary(uuid.uuid4(), period="30d")
+
+    assert len(summary.trend) == 2
+    assert summary.trend[0].date == date(2026, 11, 28)
+    assert summary.trend[0].baseline_co2e_kg == 1.71
+    assert summary.trend[0].alternative_co2e_kg == 0.28
+    assert summary.trend[0].co2e_kg == 1.43
+    assert summary.trend[1].baseline_co2e_kg == 1.71
+    assert summary.trend[1].alternative_co2e_kg == 0.855

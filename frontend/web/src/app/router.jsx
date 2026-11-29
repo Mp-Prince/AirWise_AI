@@ -14,6 +14,8 @@ import ImpactTrackerPage from '../pages/impact/ImpactTrackerPage.jsx';
 import FamilyPage from '../pages/family/FamilyPage.jsx';
 import ProfilePage from '../pages/profile/ProfilePage.jsx';
 import KnowledgeBasePage from '../pages/knowledge/KnowledgeBasePage.jsx';
+import PlantAdvisorPage from '../pages/plants/PlantAdvisorPage.jsx';
+import PlantCarePage from '../pages/plant-care/PlantCarePage.jsx';
 
 /**
  * Auth guard component - redirects to login if not authenticated.
@@ -121,6 +123,22 @@ export default function AppRouter() {
           element={
             <RequireAuth>
               <KnowledgeBasePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/plants"
+          element={
+            <RequireAuth>
+              <PlantAdvisorPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/plant-care"
+          element={
+            <RequireAuth>
+              <PlantCarePage />
             </RequireAuth>
           }
         />

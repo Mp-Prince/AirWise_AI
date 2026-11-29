@@ -4,6 +4,7 @@ import { useAuth } from '../../app/providers/AuthProvider.jsx';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js';
 import environmentalApi from '../../services/environmentalApi.js';
 import recommendationService from '../../services/recommendationService.js';
+import plantService from '../../services/plantService.js';
 import NAV_ITEMS from './navItems.js';
 
 /**
@@ -19,6 +20,7 @@ export default function TopNavbar() {
   const [defaultLocation, setDefaultLocation] = useState(null);
   const [aqiAlert, setAqiAlert] = useState(null);
   const [pendingRecCount, setPendingRecCount] = useState(0);
+  const [duePlantCount, setDuePlantCount] = useState(0);
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
 
   const currentLabel =
@@ -40,6 +42,7 @@ export default function TopNavbar() {
         setDefaultLocation(null);
         setAqiAlert(null);
         setPendingRecCount(0);
+        setDuePlantCount(0);
       }
       return undefined;
     }
@@ -85,6 +88,32 @@ export default function TopNavbar() {
         if (active) setPendingRecCount(0);
       });
 
+    plantService
+      .listReminders()
+      .then((res) => {
+        if (!active) return;
+        const due = res?.due_count || 0;
+        setDuePlantCount(due);
+        if (
+          due > 0 &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          window.Notification.permission === 'granted'
+        ) {
+          const dayKey = `airwise_notified_plants_${new Date().toISOString().slice(0, 10)}`;
+          if (!sessionStorage.getItem(dayKey)) {
+            sessionStorage.setItem(dayKey, '1');
+            new window.Notification('AirWise AI · Plant Care Reminder', {
+              body: `You have ${due} indoor plant care reminder(s) due today.`,
+              icon: '/favicon.svg',
+            });
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setDuePlantCount(0);
+      });
+
     return () => {
       active = false;
     };
@@ -101,7 +130,11 @@ export default function TopNavbar() {
     navigate('/login');
   };
 
-  const alertCount = (aqiAlert ? 1 : 0) + (pendingRecCount > 0 ? 1 : 0) + (!isOnline ? 1 : 0);
+  const alertCount =
+    (aqiAlert ? 1 : 0) +
+    (pendingRecCount > 0 ? 1 : 0) +
+    (duePlantCount > 0 ? 1 : 0) +
+    (!isOnline ? 1 : 0);
 
   return (
     <header className="aw-topbar navbar sticky-top px-3 py-2">
@@ -180,6 +213,14 @@ export default function TopNavbar() {
                   <Link className="dropdown-item small text-wrap" to="/recommendations">
                     <i className="bi bi-lightbulb text-primary me-1" aria-hidden="true" />
                     {pendingRecCount} pending recommendation(s) for today
+                  </Link>
+                </li>
+              )}
+              {duePlantCount > 0 && (
+                <li>
+                  <Link className="dropdown-item small text-wrap" to="/plants">
+                    <i className="bi bi-flower1 text-success me-1" aria-hidden="true" />
+                    {duePlantCount} plant care reminder(s) due today
                   </Link>
                 </li>
               )}

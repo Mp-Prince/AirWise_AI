@@ -15,6 +15,8 @@ import apiClient from './apiClient';
  * - POST   /api/v1/knowledge/ingest/web - Ingest web URL
  */
 
+const INGEST_TIMEOUT_MS = 120000;
+
 export const knowledgeApi = {
   /**
    * List knowledge documents with pagination and filters.
@@ -60,7 +62,9 @@ export const knowledgeApi = {
    * Ingest a document from various sources.
    */
   async ingestDocument(data) {
-    const response = await apiClient.post('/knowledge/ingest', data);
+    const response = await apiClient.post('/knowledge/ingest', data, {
+      timeout: INGEST_TIMEOUT_MS,
+    });
     return response.data;
   },
 
@@ -80,6 +84,7 @@ export const knowledgeApi = {
 
     const response = await apiClient.post('/knowledge/ingest/pdf', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: INGEST_TIMEOUT_MS,
     });
     return response.data;
   },
@@ -97,6 +102,7 @@ export const knowledgeApi = {
 
     const response = await apiClient.post('/knowledge/ingest/web', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: INGEST_TIMEOUT_MS,
     });
     return response.data;
   },

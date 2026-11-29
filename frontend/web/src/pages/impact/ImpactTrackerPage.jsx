@@ -149,7 +149,20 @@ export default function ImpactTrackerPage() {
 
           <div className="card shadow-sm mb-3">
             <div className="card-body">
-              <h2 className="section-heading mb-3">CO2e Savings Trend (Estimated)</h2>
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                  <h2 className="section-heading mb-0">CO2e Usage Comparison &amp; Savings Trend (Estimated)</h2>
+                  <div className="small text-supporting">
+                    Replaced mode CO2e (green border) vs. chosen mode CO2e (filled green)
+                  </div>
+                </div>
+                {summary && (
+                  <span className="badge text-bg-light border">
+                    Was using {summary.total_baseline_co2e_kg.toFixed(2)} kg → Used{' '}
+                    {summary.total_alternative_co2e_kg.toFixed(2)} kg
+                  </span>
+                )}
+              </div>
               <ImpactTrendChart trend={summary?.trend || []} />
             </div>
           </div>

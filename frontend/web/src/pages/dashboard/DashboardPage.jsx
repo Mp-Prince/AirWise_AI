@@ -9,6 +9,7 @@ import environmentalApi from '../../services/environmentalApi.js';
 import routineService from '../../services/routineService.js';
 import recommendationService from '../../services/recommendationService.js';
 import impactService from '../../services/impactService.js';
+import plantService from '../../services/plantService.js';
 import { toLocalIsoDate } from '../../utils/dateUtils.js';
 import AQIHero from './components/AQIHero.jsx';
 import WeatherCard from './components/WeatherCard.jsx';
@@ -16,6 +17,7 @@ import LocationSelector from './components/LocationSelector.jsx';
 import TodayRecommendations from './components/TodayRecommendations.jsx';
 import TodayRoutinePreview from './components/TodayRoutinePreview.jsx';
 import AQITrendSection from './components/AQITrendSection.jsx';
+import PlantReminderPreview from './components/PlantReminderPreview.jsx';
 
 /**
  * Dashboard (Phase 9 completed): Location switcher, AQI hero & freshness,
@@ -35,6 +37,8 @@ export default function DashboardPage() {
   const [todayRoutines, setTodayRoutines] = useState([]);
   const [todayRecs, setTodayRecs] = useState([]);
   const [weeklyImpact, setWeeklyImpact] = useState(null);
+  const [plantReminders, setPlantReminders] = useState([]);
+  const [plantDueCount, setPlantDueCount] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
@@ -42,11 +46,12 @@ export default function DashboardPage() {
   const loadLocationsAndSummary = useCallback(async () => {
     if (!user) return;
     const today = toLocalIsoDate();
-    const [locRes, routineRes, recRes, impactRes] = await Promise.allSettled([
+    const [locRes, routineRes, recRes, impactRes, plantRes] = await Promise.allSettled([
       environmentalApi.getLocations(),
       routineService.listRoutines({ date: today }),
       recommendationService.getTodayRecommendations(),
       impactService.getSummary({ period: 'week' }),
+      plantService.listReminders(),
     ]);
 
     if (locRes.status === 'fulfilled') {
@@ -62,6 +67,10 @@ export default function DashboardPage() {
     }
     if (impactRes.status === 'fulfilled') {
       setWeeklyImpact(impactRes.value);
+    }
+    if (plantRes.status === 'fulfilled') {
+      setPlantReminders(plantRes.value.reminders || []);
+      setPlantDueCount(plantRes.value.due_count || 0);
     }
   }, [user]);
 
@@ -149,6 +158,20 @@ export default function DashboardPage() {
     }
   };
 
+  const handleCompletePlantReminder = async (rem) => {
+    setBusyId(rem.id);
+    setActionError(null);
+    try {
+      await plantService.completeReminder(rem.id);
+      setActionNotice(`Completed plant care reminder for "${rem.plant_name}".`);
+      await loadLocationsAndSummary();
+    } catch (err) {
+      setActionError(err.response?.data?.detail || 'Failed to complete plant reminder');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="container-fluid px-3 px-lg-4">
       <PageHeader
@@ -224,6 +247,13 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
+          <PlantReminderPreview
+            reminders={plantReminders}
+            dueCount={plantDueCount}
+            busyId={busyId}
+            onCompleteReminder={handleCompletePlantReminder}
+            disabled={!isOnline}
+          />
         </div>
       </div>
 

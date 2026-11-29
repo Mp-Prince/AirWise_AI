@@ -115,7 +115,15 @@ export default function KnowledgeBasePage() {
       }
       await loadData();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to ingest document');
+      const detail = err.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d.msg || String(d)).join(', ')
+        : detail ||
+          (err.code === 'ECONNABORTED'
+            ? 'Ingestion timed out while loading the embedding model. Please try again.'
+            : err.message) ||
+          'Failed to ingest document';
+      setError(msg);
     } finally {
       setIngesting(false);
     }

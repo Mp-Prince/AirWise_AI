@@ -17,7 +17,7 @@ export const ragApi = {
    * Phase 5 will add LLM answer generation.
    */
   async queryRAG(data) {
-    const response = await apiClient.post('/rag/query', data);
+    const response = await apiClient.post('/rag/query', data, { timeout: 60000 });
     return response.data;
   },
 

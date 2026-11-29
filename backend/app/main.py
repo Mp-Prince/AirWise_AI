@@ -21,6 +21,7 @@ from app.modules.recommendations.module import router as recommendations_router
 from app.modules.emission_factors.module import router as emission_factors_router
 from app.modules.impact_records.module import router as impact_router
 from app.modules.families.module import router as families_router
+from app.modules.plant_reminders.module import router as plants_router
 
 # Import all model modules to register them with SQLAlchemy
 import app.modules.users.models
@@ -40,6 +41,8 @@ import app.modules.emission_factors.models
 import app.modules.impact_records.models
 import app.modules.families.models
 import app.modules.family_members.models
+import app.modules.indoor_plants.models
+import app.modules.plant_reminders.models
 
 settings = get_settings()
 
@@ -79,6 +82,8 @@ app.include_router(emission_factors_router, prefix=settings.API_V1_PREFIX + "/em
 app.include_router(impact_router, prefix=settings.API_V1_PREFIX + "/impact")
 # Mount Phase 8 router
 app.include_router(families_router, prefix=settings.API_V1_PREFIX + "/families")
+# Mount Phase 10 router
+app.include_router(plants_router, prefix=settings.API_V1_PREFIX + "/plants")
 
 
 @app.get("/", tags=["health"])

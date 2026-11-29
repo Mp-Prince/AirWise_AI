@@ -287,12 +287,14 @@ class ImpactService:
         total_saved = 0.0
         total_base = 0.0
         total_alt = 0.0
-        daily_map: dict[date, dict] = defaultdict(lambda: {"co2e": 0.0, "count": 0})
+        daily_map: dict[date, dict] = defaultdict(
+            lambda: {"co2e": 0.0, "baseline": 0.0, "alternative": 0.0, "count": 0}
+        )
         mode_map: dict[str, dict] = defaultdict(lambda: {"co2e": 0.0, "count": 0})
 
         for r in records:
             saved = float(r.co2e_kg or 0)
-            base = float(r.baseline_co2e_kg or saved)
+            base = float(r.baseline_co2e_kg if r.baseline_co2e_kg is not None else saved)
             alt = float(r.alternative_co2e_kg or 0)
             total_saved += saved
             total_base += base
@@ -300,6 +302,8 @@ class ImpactService:
 
             rec_day = r.recorded_at.date()
             daily_map[rec_day]["co2e"] += saved
+            daily_map[rec_day]["baseline"] += base
+            daily_map[rec_day]["alternative"] += alt
             daily_map[rec_day]["count"] += 1
 
             snap = r.factor_snapshot or {}
@@ -315,6 +319,8 @@ class ImpactService:
             ImpactTrendPoint(
                 date=d,
                 co2e_kg=round(vals["co2e"], 4),
+                baseline_co2e_kg=round(vals["baseline"], 4),
+                alternative_co2e_kg=round(vals["alternative"], 4),
                 activities=vals["count"],
             )
             for d, vals in sorted(daily_map.items())
